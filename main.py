@@ -57,9 +57,9 @@ async def main(page: ft.Page):
     radius = 20
 
     def toggle_sidebar() -> None:
-        sidebar.visible = not sidebar.visible
+        sidebar_layout.visible = not sidebar_layout.visible
         sidebar_switch.icon = (ft.Icons.ARROW_BACK_IOS_NEW_ROUNDED
-                               if sidebar.visible
+                               if sidebar_layout.visible
                                else ft.Icons.ARROW_FORWARD_IOS_ROUNDED)
 
     sidebar_switch = ft.IconButton(
@@ -134,7 +134,15 @@ async def main(page: ft.Page):
             project_name = Path(file.name).stem
             try:
                 projects.add(project_name)
-                files.append(ft.FilePickerUploadFile(name=file.name, upload_url=page.get_upload_url(file.name, 600)))
+                files.append(
+                    ft.FilePickerUploadFile(
+                        name=file.name,
+                        upload_url=page.get_upload_url(
+                            file_name=file.name,
+                            expires=600
+                        )
+                    )
+                )
             except:
                 print('error occured')
         await picker.upload(files=files)
@@ -142,18 +150,40 @@ async def main(page: ft.Page):
     def handle_upload(e: ft.FilePickerUploadEvent):
         projects.update_progress(Path(e.file_name).stem, e.progress)
 
-    picker = ft.FilePicker(on_result=handle_result,
-                           on_upload=handle_upload)
+    picker = ft.FilePicker(
+        on_result=handle_result,
+        on_upload=handle_upload,
+    )
     page.services.append(picker)
 
-    select_button = ft.Button(content='Upload Files',
-                              icon=ft.Icons.UPLOAD,
-                              action=ft.PickFiles(picker,
-                                                  allow_multiple=True,
-                                                  file_type=ft.FilePickerFileType.CUSTOM,
-                                                  allowed_extensions=['tif', 'tiff', 'h5', 'hdf5']))
-    
-    sidebar = ft.Column([select_button, ft.Column(projects.gui_rows, scroll=ft.ScrollMode.ADAPTIVE, expand=True)], expand=True)
+    sidebar_controls = dict(
+        upload=ft.Button(
+            content='Upload Files',
+            icon=ft.Icons.UPLOAD,
+            action=ft.PickFiles(
+                file_picker=picker,
+                allow_multiple=True,
+                file_type=ft.FilePickerFileType.CUSTOM,
+                allowed_extensions=[
+                    'tif',
+                    'tiff',
+                    'zip',
+                ],
+            ),
+        ),
+    )
+
+    sidebar_layout = ft.Column(
+        expand=True,
+        controls=[
+            sidebar_controls['upload'],
+            ft.Column(
+                expand=True,
+                scroll=ft.ScrollMode.ADAPTIVE,
+                controls=projects.gui_rows,
+            ),
+        ],
+    )
     
     def display_value(
         e: ft.Event[ft.Slider],
@@ -367,7 +397,7 @@ async def main(page: ft.Page):
         spacing=20,
         expand=True,
         controls=[
-            sidebar,
+            sidebar_layout,
             editor_layout,
             viewer_layout,
         ],
