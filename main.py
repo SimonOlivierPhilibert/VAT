@@ -56,6 +56,13 @@ async def main(page: ft.Page):
 
     radius = 20
 
+    def display_value(
+        e: ft.Event[ft.Slider],
+        values: list[int] | None = None,
+    ) -> None:
+        print(e.data)
+        e.control.label = int(e.data) if values is None else values[int(e.data)]
+
     def toggle_sidebar() -> None:
         sidebar_layout.visible = not sidebar_layout.visible
         sidebar_switch.icon = (ft.Icons.UNFOLD_LESS
@@ -173,12 +180,113 @@ async def main(page: ft.Page):
                 ],
             ),
         ),
+        remove=ft.Button(
+            content='Remove Selected',
+            icon=ft.Icons.DELETE,
+        ),
+        model_version=ft.Dropdown(
+            value='Model1',
+            text='Choose model',
+            options=[
+                ft.DropdownOption(
+                    key='Model1',
+                    text='Lightweight Model',
+                ),
+                ft.DropdownOption(
+                    key='Model2',
+                    text='Heavy Model',
+                ),
+            ],
+        ),
+        batch_size=ft.Slider(
+            value=0,
+            min=0,
+            max=8,
+            divisions=9,
+            on_change=lambda e: display_value(e, [1, 4, 8, 16, 32, 64, 128, 256, 512]),
+            expand=True,
+        ),
+        download_mode=ft.SegmentedButton(
+            selected=['archive'],
+            show_selected_icon=False,
+            segments=[
+                ft.Segment(
+                    value='archive',
+                    icon=ft.Icons.FOLDER_ZIP,
+                    label='Project Archives'
+                ),
+                ft.Segment(
+                    value='file',
+                    icon=ft.Icons.INSERT_DRIVE_FILE,
+                    label='Individual Files'
+                ),
+            ],   
+        ),
+        file_selection=ft.Dropdown(
+            value='1',
+            text='Choose file',
+            options=[
+                ft.DropdownOption(
+                    key='1',
+                    text='Raw Angiogram',
+                ),
+                ft.DropdownOption(
+                    key='2',
+                    text='Segmentation',
+                ),
+                ft.DropdownOption(
+                    key='3',
+                    text='Model Segmentation',
+                ),
+                ft.DropdownOption(
+                    key='4',
+                    text='Manual Retouchs',
+                ),
+                ft.DropdownOption(
+                    key='5',
+                    text='Input Scribbles',
+                ),
+                ft.DropdownOption(
+                    key='6',
+                    text='Vascular Graph',
+                ),
+                ft.DropdownOption(
+                    key='7',
+                    text='Interactive Figure',
+                ),
+                ft.DropdownOption(
+                    key='8',
+                    text='Config File',
+                ),
+            ],
+        ),
     )
 
     sidebar_layout = ft.Column(
         expand=True,
         controls=[
-            sidebar_controls['upload'],
+            ft.Row(
+                controls=[
+                    ft.Column(
+                        controls=[
+                            sidebar_controls['upload'],
+                            sidebar_controls['remove'],
+                        ],
+                    ),
+                    ft.Column(
+                        controls=[
+                            sidebar_controls['model_version'],
+                            sidebar_controls['batch_size'], 
+                        ],
+                    ),
+                    ft.Column(
+                        controls=[
+                            sidebar_controls['download_mode'],
+                            sidebar_controls['file_selection'],
+                        ],
+                    ),
+                ],
+            ),
             ft.Column(
                 expand=True,
                 scroll=ft.ScrollMode.ADAPTIVE,
@@ -186,13 +294,6 @@ async def main(page: ft.Page):
             ),
         ],
     )
-    
-    def display_value(
-        e: ft.Event[ft.Slider],
-        values: list[int] | None = None,
-    ) -> None:
-        print(e.data)
-        e.control.label = int(e.data) if values is None else values[int(e.data)]
     
     editor_controls = dict(
         image_contrast=ft.RangeSlider(
@@ -221,6 +322,8 @@ async def main(page: ft.Page):
             ),
         ),
         mode=ft.SegmentedButton(
+            selected=['retouch'],
+            show_selected_icon=False,
             segments=[
                 ft.Segment(
                     value='retouch',
@@ -233,10 +336,10 @@ async def main(page: ft.Page):
                     label='Scribble'
                 ),
             ],
-            selected=['retouch'],
-            show_selected_icon=False,
         ),
         tool=ft.SegmentedButton(
+            selected=['move'],
+            show_selected_icon=False,
             segments=[
                 ft.Segment(
                     value='move',
@@ -249,8 +352,6 @@ async def main(page: ft.Page):
                     label='Draw'
                 ),
             ],
-            selected=['move'],
-            show_selected_icon=False,
         ),
         frame=ft.Slider(
             value=0,
