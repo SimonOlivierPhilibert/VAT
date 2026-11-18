@@ -58,12 +58,13 @@ async def main(page: ft.Page):
 
     def toggle_sidebar() -> None:
         sidebar_layout.visible = not sidebar_layout.visible
-        sidebar_switch.icon = (ft.Icons.ARROW_BACK_IOS_NEW_ROUNDED
+        sidebar_switch.icon = (ft.Icons.UNFOLD_LESS
                                if sidebar_layout.visible
-                               else ft.Icons.ARROW_FORWARD_IOS_ROUNDED)
+                               else ft.Icons.UNFOLD_MORE)
 
-    sidebar_switch = ft.IconButton(
-        icon=ft.Icons.ARROW_BACK_IOS_NEW_ROUNDED,
+    sidebar_switch = ft.TextButton(
+        content='Projects',
+        icon=ft.Icons.UNFOLD_LESS,
         on_click=toggle_sidebar,
     )
 
@@ -112,6 +113,7 @@ async def main(page: ft.Page):
     page.title = 'MICHe Lab\'s Vascular Analysis Tool'
     page.appbar = ft.AppBar(
         leading=sidebar_switch,
+        leading_width=120,
         title=ft.Text(page.title),
         actions=[
             editor_switch,
