@@ -265,27 +265,29 @@ async def main(page: ft.Page):
     sidebar_layout = ft.Column(
         expand=True,
         controls=[
-            ft.Row(
-                controls=[
-                    ft.Column(
-                        controls=[
-                            sidebar_controls['upload'],
-                            sidebar_controls['remove'],
-                        ],
-                    ),
-                    ft.Column(
-                        controls=[
-                            sidebar_controls['model_version'],
-                            sidebar_controls['batch_size'], 
-                        ],
-                    ),
-                    ft.Column(
-                        controls=[
-                            sidebar_controls['download_mode'],
-                            sidebar_controls['file_selection'],
-                        ],
-                    ),
-                ],
+            ft.Container(
+                padding=10,
+                border_radius=radius,
+                bgcolor=ft.Colors.SHADOW,
+                content=ft.Column(
+                    intrinsic_width=True,
+                    alignment=ft.MainAxisAlignment.START,
+                    horizontal_alignment=ft.CrossAxisAlignment.START,
+                    controls=[
+                         ft.Row(
+                              controls=[
+                                   sidebar_controls['model_version'],
+                                   sidebar_controls['batch_size'], 
+                              ],
+                         ),
+                         ft.Row(
+                              controls=[
+                                   sidebar_controls['download_mode'],
+                                   sidebar_controls['file_selection'],   
+                              ],
+                         ),
+                    ]
+                ),
             ),
             ft.Column(
                 expand=True,
@@ -294,6 +296,7 @@ async def main(page: ft.Page):
             ),
         ],
     )
+
     
     editor_controls = dict(
         image_contrast=ft.RangeSlider(
