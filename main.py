@@ -13,21 +13,31 @@ radius = 20
 
 class Project:
 
-    async def update_preview(self) -> None:
-        await self.preview.render(np.random.randint(0, 256, (150, 150, 3), dtype='uint8'), premultiplied=True)
-
     def __init__(self, name: str) -> None:
         self.name = name
-        self.preview = ft.RawImage(
-            height=128,
-            width=128,
-            fit=ft.BoxFit.FILL,
-            filter_quality=ft.FilterQuality.NONE
+        self.controls = dict(
+            preview=ft.RawImage(
+                height=128,
+                width=128,
+                fit=ft.BoxFit.FILL,
+                filter_quality=ft.FilterQuality.NONE,
+            ),
+            title=ft.Text(
+                value=self.name,
+            ),
+            open=ft.IconButton(
+                icon=ft.Icons.LAUNCH,
+            ),
+            close=ft.IconButton(
+                icon=ft.Icons.CLEAR,
+            ),
+            progress=ft.ProgressRing(
+                value=0.,
+                height=50,
+                width=50,
+                stroke_width=5,
+            ),
         )
-        self.title = ft.Text(value=self.name)
-        self.open = ft.IconButton(icon=ft.Icons.LAUNCH)
-        self.close = ft.IconButton(icon=ft.Icons.CLEAR)
-        self.progress = ft.ProgressRing(value=0., expand=True)
         
         self.tile = ft.Stack(
             width=128,
@@ -35,27 +45,27 @@ class Project:
             controls=[
                 ft.Container(
                     expand=True,
-                    content=self.preview,
+                    content=self.controls['preview'],
                     border_radius=radius,
                     bgcolor=ft.Colors.OUTLINE_VARIANT),
                 ft.Container(
                     alignment=ft.Alignment.CENTER,
-                    content=self.progress,
+                    content=self.controls['progress'],
                     ignore_interactions=True,
                 ),
                 ft.Container(
                     top=0,
                     left=0,
-                    content=self.open,
+                    content=self.controls['open'],
                 ),
                 ft.Container(
                     top=0,
                     right=0,
-                    content=self.close,
+                    content=self.controls['close'],
                 ),
                 ft.Container(
                     alignment=ft.Alignment.BOTTOM_CENTER,
-                    content=self.title,
+                    content=self.controls['title'],
                     ignore_interactions=True,
                     padding=5,
                 ),
@@ -66,7 +76,14 @@ class Project:
         return self.name == x
 
     def update_progress(self, value: float) -> None:
-        self.progress.value = value
+        self.controls['progress'].value = value
+
+    async def update_preview(
+            self,
+            array: np.ndarray | None = None,
+        ) -> None:
+        self.preview = np.ones((128, 128, 3), dtype='uint8')*127 if array is None else array
+        await self.controls['preview'].render(self.preview, premultiplied=True)
     
 class Projects:
 
@@ -92,15 +109,17 @@ class Projects:
     def add(self, name: str) -> None:
         if name in self.projects:
             raise ValueError(f'{name} already exists')
-        else:
-            self.projects.append(Project(name))
-            self.update()
+        project = Project(name)
+        self.projects.append(project)
+        self.update()
+        return project
 
     def __getitem__(self, name: str) -> Project:
         return self.projects[self.projects.index(name)]
 
     def update(self) -> None:
         self.gui.controls[0].controls = [project.tile for project in self.projects]
+        self.gui.update()
 
 async def main(page: ft.Page):
 
@@ -190,21 +209,23 @@ async def main(page: ft.Page):
     async def handle_result(e: ft.FilePickerResultEvent):
         files = []
         for file in e.files:
-            project_name = Path(file.name).stem
+            name = Path(file.name).stem
             try:
-                projects.add(project_name)
-                files.append(
-                    ft.FilePickerUploadFile(
-                        name=file.name,
-                        upload_url=page.get_upload_url(
-                            file_name=file.name,
-                            expires=600
-                        )
+                project = projects.add(name)
+            except ValueError:
+                continue
+            await project.update_preview()
+            files.append(
+                ft.FilePickerUploadFile(
+                    name=file.name,
+                    upload_url=page.get_upload_url(
+                        file_name=file.name,
+                        expires=600
                     )
                 )
-            except:
-                print('error occured')
-        await picker.upload(files=files)
+            )
+        if files:
+            await picker.upload(files=files)
 
     def handle_upload(e: ft.FilePickerUploadEvent):
         projects[Path(e.file_name).stem].update_progress(e.progress)
