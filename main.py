@@ -11,46 +11,96 @@ repo_url = "https://github.com/SimonOlivierPhilibert/VAT"
 radius = 20
 
 
+class Project:
+
+    async def update_preview(self) -> None:
+        await self.preview.render(np.random.randint(0, 256, (150, 150, 3), dtype='uint8'), premultiplied=True)
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.preview = ft.RawImage(
+            height=128,
+            width=128,
+            fit=ft.BoxFit.FILL,
+            filter_quality=ft.FilterQuality.NONE
+        )
+        self.title = ft.Text(value=self.name)
+        self.open = ft.IconButton(icon=ft.Icons.LAUNCH)
+        self.close = ft.IconButton(icon=ft.Icons.CLEAR)
+        self.progress = ft.ProgressRing(value=0., expand=True)
+        
+        self.tile = ft.Stack(
+            width=128,
+            height=128,
+            controls=[
+                ft.Container(
+                    expand=True,
+                    content=self.preview,
+                    border_radius=radius,
+                    bgcolor=ft.Colors.OUTLINE_VARIANT),
+                ft.Container(
+                    alignment=ft.Alignment.CENTER,
+                    content=self.progress,
+                    ignore_interactions=True,
+                ),
+                ft.Container(
+                    top=0,
+                    left=0,
+                    content=self.open,
+                ),
+                ft.Container(
+                    top=0,
+                    right=0,
+                    content=self.close,
+                ),
+                ft.Container(
+                    alignment=ft.Alignment.BOTTOM_CENTER,
+                    content=self.title,
+                    ignore_interactions=True,
+                    padding=5,
+                ),
+            ],
+        )
+
+    def __eq__(self, x) -> bool:
+        return self.name == x
+
+    def update_progress(self, value: float) -> None:
+        self.progress.value = value
+    
 class Projects:
 
     def __init__(self) -> None:
-        self.name_to_idx = {}
-        self.paths = []
-        self.progress = []
-        self.gui_rows = []
-        self.selected = None
+        self.projects = []
+        self.gui = ft.Column(
+            expand=True,
+            scroll=ft.ScrollMode.ALWAYS,
+            controls=[
+                ft.Row(
+                    expand=True,
+                    wrap=True,
+                    spacing=5,
+                    run_spacing=5,
+                    controls=[],
+                ),
+            ],
+        )
 
-    def __len__(self):
-        return len(self.name_to_idx)
+    def __len__(self) -> int:
+        return len(self.projects)
 
     def add(self, name: str) -> None:
-        if name in self.name_to_idx:
+        if name in self.projects:
             raise ValueError(f'{name} already exists')
         else:
-            self.name_to_idx[name] = len(self)
-            self.paths.append(None)
-            self.progress.append(ft.ProgressRing(value=0., height=20, width=20, stroke_width=2, margin=1))
-            self.gui_rows.append(ft.Container(ft.Row([self.progress[-1], ft.Text(name)]),
-                                              padding=5,
-                                              border_radius=radius,
-                                              on_click=lambda _: self.select(name)))
+            self.projects.append(Project(name))
+            self.update()
 
-    def update_progress(self, name: str, value: float) -> None:
-        idx = self.name_to_idx[name]
-        self.progress[idx].value = value
-        if value == 1.:
-            self.gui_rows[idx].content.controls[0] = ft.Icon(ft.Icons.CHECK_CIRCLE_OUTLINE, color=ft.Colors.GREEN, size=24)
-        else:
-            self.gui_rows[idx].content.controls[0] = self.progress[idx]
+    def __getitem__(self, name: str) -> Project:
+        return self.projects[self.projects.index(name)]
 
-    def select(self, name: str) -> None:
-        if self.selected:
-            idx = self.name_to_idx[self.selected]
-            self.gui_rows[idx].bgcolor = None
-        self.selected = name
-        idx = self.name_to_idx[self.selected]
-        self.gui_rows[idx].bgcolor = ft.Colors.PRIMARY_CONTAINER
-
+    def update(self) -> None:
+        self.gui.controls[0].controls = [project.tile for project in self.projects]
 
 async def main(page: ft.Page):
 
@@ -157,7 +207,8 @@ async def main(page: ft.Page):
         await picker.upload(files=files)
 
     def handle_upload(e: ft.FilePickerUploadEvent):
-        projects.update_progress(Path(e.file_name).stem, e.progress)
+        projects[Path(e.file_name).stem].update_progress(e.progress)
+        projects.update()
 
     picker = ft.FilePicker(
         on_result=handle_result,
@@ -166,8 +217,8 @@ async def main(page: ft.Page):
     page.services.append(picker)
 
     sidebar_controls = dict(
-        upload=ft.Button(
-            content='Upload Files',
+        import_button=ft.Button(
+            content='Upload Projects',
             icon=ft.Icons.UPLOAD,
             action=ft.PickFiles(
                 file_picker=picker,
@@ -180,10 +231,29 @@ async def main(page: ft.Page):
                 ],
             ),
         ),
-        remove=ft.Button(
-            content='Remove Selected',
+        remove_button=ft.Button(
+            content='Remove Projects',
             icon=ft.Icons.DELETE,
         ),
+        export_button=ft.Button(
+            content='Download Projects',
+            icon=ft.Icons.DOWNLOAD,
+        ),
+        segmentation_button=ft.Button(
+            content='Segmentation',
+            icon=ft.Icons.BROKEN_IMAGE_OUTLINED,
+        ),
+        graph_button=ft.Button(
+            content='Graph',
+            icon=ft.Icons.SHARE,
+        ),
+        figure_button=ft.Button(
+            content='Figure',
+            icon=ft.Icons.VIEW_IN_AR,
+        ),
+    )
+
+    '''
         model_version=ft.Dropdown(
             value='Model1',
             text='Choose model',
@@ -261,6 +331,7 @@ async def main(page: ft.Page):
             ],
         ),
     )
+    '''
 
     sidebar_layout = ft.Column(
         expand=True,
@@ -274,25 +345,23 @@ async def main(page: ft.Page):
                     alignment=ft.MainAxisAlignment.START,
                     horizontal_alignment=ft.CrossAxisAlignment.START,
                     controls=[
-                         ft.Row(
-                              controls=[
-                                   sidebar_controls['model_version'],
-                                   sidebar_controls['batch_size'], 
-                              ],
-                         ),
-                         ft.Row(
-                              controls=[
-                                   sidebar_controls['download_mode'],
-                                   sidebar_controls['file_selection'],   
-                              ],
-                         ),
+                        ft.Row(
+                            controls=[
+                                sidebar_controls['import_button'],
+                                sidebar_controls['remove_button'],
+                                sidebar_controls['export_button'],
+                            ],
+                        ),
+                        ft.Row(
+                            controls=[
+                                sidebar_controls['segmentation_button'],
+                                sidebar_controls['graph_button'],
+                                sidebar_controls['figure_button'],   
+                            ],
+                        ),
+                        projects.gui,
                     ]
                 ),
-            ),
-            ft.Column(
-                expand=True,
-                scroll=ft.ScrollMode.ADAPTIVE,
-                controls=projects.gui_rows,
             ),
         ],
     )
@@ -514,9 +583,9 @@ async def main(page: ft.Page):
     async def update_images():
         await asyncio.sleep(1)
         if editor_layout.visible:
-            await editor_controls['view'].content.render((np.random.random((10, 10, 3))*255).astype('uint8'))
+            await editor_controls['view'].content.render(np.random.randint(0, 256, (10, 10, 3), dtype='uint8'))
         if viewer_layout.visible:
-            await viewer_controls['view'].content.render((np.random.random((10, 10, 3))*255).astype('uint8'))
+            await viewer_controls['view'].content.render(np.random.randint(0, 256, (10, 10, 3), dtype='uint8'))
 
     while True:
         await update_images()
