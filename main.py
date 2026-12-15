@@ -15,6 +15,7 @@ class Project:
 
     def __init__(self, name: str) -> None:
         self.name = name
+        self.selected = False
         self.controls = dict(
             preview=ft.RawImage(
                 height=128,
@@ -24,12 +25,15 @@ class Project:
             ),
             title=ft.Text(
                 value=self.name,
+                color=ft.Colors.WHITE,
             ),
             open=ft.IconButton(
                 icon=ft.Icons.LAUNCH,
+                icon_color=ft.Colors.WHITE,
             ),
             close=ft.IconButton(
                 icon=ft.Icons.CLEAR,
+                icon_color=ft.Colors.WHITE,
             ),
             progress=ft.ProgressRing(
                 value=0.,
@@ -47,7 +51,15 @@ class Project:
                     expand=True,
                     content=self.controls['preview'],
                     border_radius=radius,
-                    bgcolor=ft.Colors.OUTLINE_VARIANT),
+                    on_click=self.select,
+                ),
+                ft.Container(
+                    visible=False,
+                    expand=True,
+                    border_radius=radius,
+                    border=ft.Border.all(width=3, color=ft.Colors.PRIMARY),
+                    ignore_interactions=True,
+                ),
                 ft.Container(
                     alignment=ft.Alignment.CENTER,
                     content=self.controls['progress'],
@@ -75,6 +87,10 @@ class Project:
     def __eq__(self, x) -> bool:
         return self.name == x
 
+    def select(self) -> None:
+        self.selected = not self.selected
+        self.tile.controls[1].visible = self.selected
+
     def update_progress(self, value: float) -> None:
         self.controls['progress'].value = value
 
@@ -82,29 +98,38 @@ class Project:
             self,
             array: np.ndarray | None = None,
         ) -> None:
-        self.preview = np.ones((128, 128, 3), dtype='uint8')*127 if array is None else array
+        self.preview = np.ones((128, 128, 3), dtype='uint8')*63 if array is None else array
         await self.controls['preview'].render(self.preview, premultiplied=True)
     
 class Projects:
 
     def __init__(self) -> None:
         self.projects = []
-        self.gui = ft.Column(
+        self.gui = ft.Container(
             expand=True,
-            scroll=ft.ScrollMode.ALWAYS,
-            controls=[
-                ft.Row(
-                    expand=True,
-                    wrap=True,
-                    spacing=5,
-                    run_spacing=5,
-                    controls=[],
-                ),
-            ],
+            content=ft.Column(
+                expand=True,
+                scroll=ft.ScrollMode.AUTO,
+                controls=[
+                    ft.Row(
+                        wrap=True,
+                        spacing=5,
+                        run_spacing=5,
+                        controls=[],
+                    ),
+                ],
+            ),
         )
 
     def __len__(self) -> int:
         return len(self.projects)
+    
+    def delete(self, name: str) -> None:
+        if name not in self.projects:
+            raise ValueError(f'{name} doesn\'t exist')
+        project = self.projects.pop(self.projects.index(name))
+        del project
+        self.update()
 
     def add(self, name: str) -> None:
         if name in self.projects:
@@ -118,8 +143,12 @@ class Projects:
         return self.projects[self.projects.index(name)]
 
     def update(self) -> None:
-        self.gui.controls[0].controls = [project.tile for project in self.projects]
+        self.gui.content.controls[0].controls = []
+        for project in self.projects:
+            project.controls['close'].on_click = lambda _: self.delete(project.name)
+            self.gui.content.controls[0].controls.append(project.tile)
         self.gui.update()
+
 
 async def main(page: ft.Page):
 
@@ -228,8 +257,11 @@ async def main(page: ft.Page):
             await picker.upload(files=files)
 
     def handle_upload(e: ft.FilePickerUploadEvent):
-        projects[Path(e.file_name).stem].update_progress(e.progress)
-        projects.update()
+        project = projects[Path(e.file_name).stem]
+        project.update_progress(e.progress)
+        if e.progress == 1:
+            project.select()
+            project.controls['progress'].visible = False
 
     picker = ft.FilePicker(
         on_result=handle_result,
@@ -358,6 +390,7 @@ async def main(page: ft.Page):
         expand=True,
         controls=[
             ft.Container(
+                expand=True,
                 padding=10,
                 border_radius=radius,
                 bgcolor=ft.Colors.SHADOW,
