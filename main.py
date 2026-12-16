@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import io
 import os
 import shutil
@@ -224,6 +225,8 @@ class Project:
         self.is_opened = False
         self.directory: Path | None = None
         self.preview: np.ndarray | None = None
+        self._on_open = on_open
+        self._on_delete = on_delete
         self._on_select_change = on_select_change
 
         self.preview_image = ft.RawImage(
@@ -239,12 +242,12 @@ class Project:
         self.open_button = ft.IconButton(
             icon=ft.Icons.LAUNCH,
             icon_color=ft.Colors.WHITE,
-            on_click=(lambda _: on_open(self)) if on_open else None,
+            on_click=self._handle_open_click if on_open else None,
         )
         self.close_button = ft.IconButton(
             icon=ft.Icons.CLEAR,
             icon_color=ft.Colors.WHITE,
-            on_click=(lambda _: on_delete(self.name)) if on_delete else None,
+            on_click=self._handle_close_click if on_delete else None,
         )
         self.progress_ring = ft.ProgressRing(
             value=0.0,
@@ -301,6 +304,18 @@ class Project:
         if isinstance(other, str):
             return self.name == other
         return NotImplemented
+
+    async def _handle_open_click(self, _: ft.Event[ft.IconButton]) -> None:
+        if self._on_open is not None:
+            result = self._on_open(self)
+            if inspect.isawaitable(result):
+                await result
+
+    async def _handle_close_click(self, _: ft.Event[ft.IconButton]) -> None:
+        if self._on_delete is not None:
+            result = self._on_delete(self.name)
+            if inspect.isawaitable(result):
+                await result
 
     def set_selected(self, selected: bool, *, notify: bool = False) -> None:
         """Set selection state and update the tile highlight border."""
@@ -396,12 +411,16 @@ class Projects:
         return project
 
     def delete(self, name: str) -> None:
-        """Remove a project by name and refresh the grid."""
+        """Remove a project by name, delete its folder on disk, and refresh the grid."""
         if name not in self._items:
             raise ValueError(f"{name} doesn't exist")
         removed = self._items.pop(name)
         if self._on_delete is not None:
             self._on_delete(removed)
+        storage_root = get_storage_dir().resolve()
+        project_dir = (removed.directory or (storage_root / removed.name)).resolve()
+        if project_dir.parent == storage_root and project_dir.is_dir():
+            shutil.rmtree(project_dir, ignore_errors=True)
         self.update()
         if self._on_select_change is not None:
             self._on_select_change()
@@ -981,11 +1000,11 @@ class VatApp:
 
     async def open_project(self, project: Project) -> None:
         """Clear the previous opened project from memory and load the selected project."""
-        if self.opened_project is not None:
-            self.opened_project.set_opened(False)
-        self.opened_project = None
-        self.editor.clear()
-
+        # If trying to open the same project, do nothing
+        if self.opened_project is project:
+            return
+            
+        # Validate project before clearing anything
         if project.directory is None:
             self._sync_workspace_visibility()
             return
@@ -994,6 +1013,11 @@ class VatApp:
         if not tif_path.exists():
             self._sync_workspace_visibility()
             return
+
+        # Only clear and set new project after validation
+        if self.opened_project is not None:
+            self.opened_project.set_opened(False)
+        self.editor.clear()
 
         frames = await asyncio.to_thread(load_tif_frames, tif_path)
         project.set_opened(True)
